@@ -14,8 +14,10 @@ aside{width:250px;flex:none;background:#0b2545;color:#fff;padding:20px 14px;posi
 .brand{font-size:18px;font-weight:700;padding:0 8px}
 .brand small{display:block;font-size:12px;font-weight:400;color:#9fb3d1;margin-top:2px}
 .label{font-size:11px;letter-spacing:1px;color:#7f97bb;margin:22px 8px 8px}
-#plants{display:flex;background:#ffffff14;border-radius:10px;padding:4px}
-#plants button{flex:1;background:none;color:#c8d5ea}
+#plants{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;background:#ffffff14;border-radius:10px;padding:4px}
+#plants button{grid-column:span 2;background:none;color:#c8d5ea;padding:9px 2px;font-size:13px}
+#plants button:first-child{grid-column:1/-1}
+#plants button:nth-child(2),#plants button:nth-child(3){grid-column:span 3}
 #plants button.on{background:#fff;color:#0b2545}
 #pages button{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;color:#c8d5ea;text-align:left;margin-bottom:4px;padding:11px 12px;font-weight:500}
 #pages button:hover{background:#ffffff12}
@@ -42,12 +44,16 @@ th{background:#f1f5fb;color:#475569;text-align:left;position:sticky;top:0}
 th,td{padding:7px 10px;border-bottom:1px solid #e8edf5;white-space:nowrap}
 .bar{height:8px;background:#2563eb;border-radius:5px}
 .scroll{overflow:auto;max-height:68vh}
+.pivot{margin-bottom:18px}
+.pivot td+td,.pivot th+th{text-align:right}
+.pivot tr[data-page]{cursor:pointer}
+.pivot tr.tot td{font-weight:700;background:#dbeafe}
 .tools{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
 input{padding:9px 12px;border:1px solid #c5d0e0;border-radius:8px;min-width:240px}
 #modal{display:none;position:fixed;inset:0;background:#0008;align-items:center;justify-content:center;z-index:9}
 #modal .box{text-align:center;padding:26px 34px}
 #modal button{margin:6px}
-@media(max-width:800px){.app{display:block}aside{width:auto;height:auto;position:static;padding:12px}.brand small,.label{display:none}.brand{margin-bottom:10px}#pages{display:flex;gap:4px;overflow-x:auto;margin-top:8px}#pages button{width:auto;flex:none;gap:8px;margin:0;padding:9px 12px}main,header{padding-left:14px;padding-right:14px}.grid{grid-template-columns:1fr}}
+@media(max-width:800px){.app{display:block}aside{width:auto;height:auto;position:static;padding:12px}.brand small,.label{display:none}.brand{margin-bottom:10px}#pages{display:flex;gap:4px;overflow-x:auto;margin-top:8px}#pages button{width:auto;flex:none;gap:8px;margin:0;padding:9px 12px}main,header{padding-left:14px;padding-right:14px}.grid{grid-template-columns:1fr}#plants button,#plants button:first-child,#plants button:nth-child(2),#plants button:nth-child(3){grid-column:span 1;font-size:12px}.pivot{padding:12px 8px}.pivot th,.pivot td{padding:6px 3px;font-size:11px}.pivot td:first-child{white-space:normal}}
 </style>
 </head>
 <body>
@@ -73,20 +79,38 @@ input{padding:9px 12px;border:1px solid #c5d0e0;border-radius:8px;min-width:240p
 <div id="modal">
   <div class="box">
     <h3>Export Excel untuk plant mana?</h3>
-    <button class="on" onclick="exportExcel('GAH1')">GAH1</button>
-    <button class="on" onclick="exportExcel('GAH3')">GAH3</button>
+    <div id="choices"></div>
     <br><button onclick="showModal(false)">Batal</button>
   </div>
 </div>
 <script>
-var DATA = null, plant = 'GAH1', page = 'Dashboard', query = '', pageNo = 0, SIZE = 100;
+var PLANTS = ['GAH1', 'GAH3', 'WSST', 'WSCB', 'WSBS'], CHOICES = ['Semua'].concat(PLANTS);
+var DATA = null, plant = 'Semua', page = 'Dashboard', query = '', pageNo = 0, SIZE = 100;
 var COLORS = ['#1d4ed8', '#0891b2', '#0f766e', '#c2410c', '#6d28d9', '#be123c'];
 var NUMERIC = /^(Item|Unrestr|Total|Qty|Amount|Hari)/;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function showModal(v) { $('modal').style.display = v ? 'flex' : 'none'; }
-function rowsOf(r, p) { return r.rows.filter(function (x) { return x[r.plantCol] === p; }); }
+function rowsOf(r, p) { return p === 'Semua' ? r.rows : r.rows.filter(function (x) { return x[r.plantCol] === p; }); }
+function plantName(p) { return p === 'Semua' ? 'Semua Plant' : p; }
+function sum(a) { return a.reduce(function (s, v) { return s + v; }, 0); }
+
+/* Baris pivot: [kunci, jumlah per plant..., total], urut total terbesar. */
+function pivot(r, rows, g) {
+  var list = groupCount(r, rows, g);
+  var per = PLANTS.map(function (p) {
+    var map = {};
+    groupCount(r, rows.filter(function (x) { return x[r.plantCol] === p; }), g).forEach(function (e) { map[e[0]] = e[1]; });
+    return map;
+  });
+  return list.map(function (e) { return [e[0]].concat(per.map(function (m) { return m[e[0]] || 0; }), e[1]); });
+}
+function overviewPivot() {
+  return DATA.reports.map(function (r) {
+    return [r.name].concat(PLANTS.map(function (p) { return rowsOf(r, p).length; }), r.rows.length);
+  });
+}
 
 var API_URL = 'https://script.google.com/macros/s/AKfycbzUFq_Ceu2lDUU0lUG3CKqPVfczWKLDhw75zHcgoWvBE8XIFSWJfMTrjolSvuzGYejrOA/exec';
 
@@ -112,9 +136,9 @@ function groupCount(r, rows, g) {
 }
 
 function render() {
-  $('title').textContent = (page === 'Dashboard' ? 'Ringkasan' : page) + ' ' + plant;
+  $('title').textContent = (page === 'Dashboard' ? 'Ringkasan' : page) + ' ' + plantName(plant);
   $('sub').textContent = DATA.title.replace(/^.*?(Data Ditarik)/i, '$1');
-  $('plants').innerHTML = ['GAH1', 'GAH3'].map(function (p) {
+  $('plants').innerHTML = CHOICES.map(function (p) {
     return '<button class="' + (p === plant ? 'on' : '') + '" data-plant="' + p + '">' + p + '</button>';
   }).join('');
   var items = [['Dashboard', '']].concat(DATA.reports.map(function (r) {
@@ -145,7 +169,17 @@ function renderDashboard() {
         }).join('') + '</table></div></div>';
     });
   });
-  $('main').innerHTML = '<div class="cards">' + cards + '</div><div class="grid">' + boxes + '</div>';
+  var matrix = '';
+  if (plant === 'Semua') {
+    var list = overviewPivot();
+    var total = ['Total'].concat(PLANTS.concat('Total').map(function (p, i) { return sum(list.map(function (e) { return e[i + 1]; })); }));
+    var cells = function (e) { return e.map(function (v) { return '<td>' + (typeof v === 'number' ? v.toLocaleString('id-ID') : esc(v)) + '</td>'; }).join(''); };
+    matrix = '<div class="box pivot"><h3>Jumlah per Plant</h3><div style="overflow:auto"><table><tr><th>Laporan</th>' +
+      PLANTS.concat('Total').map(function (p) { return '<th>' + p + '</th>'; }).join('') + '</tr>' +
+      list.map(function (e) { return '<tr data-page="' + e[0] + '">' + cells(e) + '</tr>'; }).join('') +
+      '<tr class="tot">' + cells(total) + '</tr></table></div></div>';
+  }
+  $('main').innerHTML = '<div class="cards">' + cards + '</div>' + matrix + '<div class="grid">' + boxes + '</div>';
 }
 
 function renderData() {
@@ -169,7 +203,7 @@ function drawTable() {
     rows.slice(pageNo * SIZE, (pageNo + 1) * SIZE).map(function (x) {
       return '<tr>' + x.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
     }).join('') + '</table>';
-  $('info').textContent = rows.length + ' baris ' + plant + ', halaman ' + (pageNo + 1) + ' dari ' + (last + 1);
+  $('info').textContent = rows.length + ' baris ' + plantName(plant) + ', halaman ' + (pageNo + 1) + ' dari ' + (last + 1);
   $('prev').disabled = pageNo === 0;
   $('next').disabled = pageNo === last;
 }
@@ -210,18 +244,59 @@ function block(ws, top, col, title, label, list) {
   return top + list.length + 4;
 }
 
+/* Tabel pivot per plant untuk pilihan Semua: label, lima plant, total. */
+function pivotBlock(ws, top, title, label, list) {
+  var width = PLANTS.length + 2;
+  ws.mergeCells(top, 2, top, width + 1);
+  ws.getCell(top, 2).value = title;
+  paint(ws.getCell(top, 2), { bold: true, size: 12, color: 'FFFFFFFF', fill: NAVY, indent: 1 });
+  [label].concat(PLANTS, 'Total').forEach(function (v, i) {
+    var c = ws.getCell(top + 1, 2 + i);
+    c.value = v;
+    paint(c, { bold: true, color: 'FFFFFFFF', fill: HEAD, border: true, align: i ? 'right' : 'left' });
+  });
+  var total = ['Grand Total'];
+  for (var k = 1; k < width; k++) total.push(sum(list.map(function (e) { return e[k]; })));
+  list.concat([total]).forEach(function (e, n) {
+    var last = n === list.length;
+    e.forEach(function (v, i) {
+      var c = ws.getCell(top + 2 + n, 2 + i);
+      c.value = v;
+      paint(c, { bold: last || i === width - 1, border: true, align: i ? 'right' : 'left', fill: last ? SOFT : (n % 2 ? ZEBRA : 'FFFFFFFF') });
+      if (i) c.numFmt = '#,##0';
+    });
+  });
+  return top + list.length + 4;
+}
+
 function summarySheet(wb, p) {
   var ws = wb.addWorksheet('Summary', { views: [{ showGridLines: false }],
     pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-  [2, 26, 12, 10, 3, 26, 12, 10, 3, 26, 12, 10].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
-  [[1, 'Summary DQI TB ' + p, { bold: true, size: 18, color: 'FFFFFFFF', fill: NAVY, indent: 1 }, 34],
+  var all = p === 'Semua', end = all ? PLANTS.length + 3 : 12;
+  (all ? [2, 34, 12, 12, 12, 12, 12, 12] : [2, 26, 12, 10, 3, 26, 12, 10, 3, 26, 12, 10]).forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+  [[1, 'Summary DQI TB ' + plantName(p), { bold: true, size: 18, color: 'FFFFFFFF', fill: NAVY, indent: 1 }, 34],
    [2, DATA.title.replace(/^.*?(Data Ditarik)/i, '$1'), { italic: true, color: 'FFFFFFFF', fill: HEAD, indent: 1 }, 20]]
     .forEach(function (h) {
-      ws.mergeCells(h[0], 2, h[0], 12);
+      ws.mergeCells(h[0], 2, h[0], end);
       ws.getCell(h[0], 2).value = h[1];
       paint(ws.getCell(h[0], 2), h[2]);
       ws.getRow(h[0]).height = h[3];
     });
+  if (all) {
+    var top = pivotBlock(ws, 4, 'Ringkasan Semua Laporan', 'Laporan', overviewPivot());
+    DATA.reports.forEach(function (r) {
+      r.groups.forEach(function (g) {
+        var list = pivot(r, r.rows, g);
+        if (!list.length) return;
+        if (list.length > 12) {
+          var rest = list.slice(11);
+          list = list.slice(0, 11).concat([['Lainnya'].concat(rest[0].slice(1).map(function (v, i) { return sum(rest.map(function (e) { return e[i + 1]; })); }))]);
+        }
+        top = pivotBlock(ws, top, r.name + ' per ' + g[1], g[1], list);
+      });
+    });
+    return;
+  }
   var overview = DATA.reports.map(function (r) { return [r.name, rowsOf(r, p).length]; });
   var next = [block(ws, 4, 2, 'Ringkasan Semua Laporan', 'Laporan', overview), 4, 4];
   DATA.reports.forEach(function (r) {
@@ -281,6 +356,10 @@ function exportExcel(p) {
     a.remove();
   }).catch(function (e) { alert('Gagal membuat Excel: ' + e.message); });
 }
+
+$('choices').innerHTML = CHOICES.map(function (p) {
+  return '<button class="on" onclick="exportExcel(\'' + p + '\')">' + p + '</button>';
+}).join('');
 
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-plant],[data-page]');
