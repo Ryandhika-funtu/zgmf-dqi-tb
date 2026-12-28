@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>DQI TB Dashboard</title>
+<meta charset="utf-8">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',Arial,sans-serif;background:#f3f5f9;color:#1f2a44}
+.app{display:flex;min-height:100vh}
+aside{width:250px;flex:none;background:#0b2545;color:#fff;padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{font-size:18px;font-weight:700;padding:0 8px}
+.brand small{display:block;font-size:12px;font-weight:400;color:#9fb3d1;margin-top:2px}
+.label{font-size:11px;letter-spacing:1px;color:#7f97bb;margin:22px 8px 8px}
+#plants{display:flex;background:#ffffff14;border-radius:10px;padding:4px}
+#plants button{flex:1;background:none;color:#c8d5ea}
+#plants button.on{background:#fff;color:#0b2545}
+#pages button{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;color:#c8d5ea;text-align:left;margin-bottom:4px;padding:11px 12px;font-weight:500}
+#pages button:hover{background:#ffffff12}
+#pages button.on{background:#2563eb;color:#fff;font-weight:600}
+#pages span{font-size:12px;background:#ffffff1f;border-radius:20px;padding:2px 9px}
+.content{flex:1;min-width:0}
+header{background:#fff;border-bottom:1px solid #e3e9f2;padding:16px 28px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{margin:0;font-size:21px}
+#sub{font-size:13px;color:#64748b;margin-top:3px}
+button{border:0;border-radius:8px;padding:9px 18px;font-weight:600;font-size:14px;font-family:inherit;cursor:pointer;background:#e7edf6;color:#0b2545}
+button.on{background:#0b2545;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+button.excel{background:#15803d;color:#fff;margin-left:8px}
+main{padding:22px 28px 40px}
+.cards,.grid{display:grid;gap:16px;margin-bottom:18px}
+.cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.grid{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}
+.card{background:#fff;border-radius:12px;padding:14px 16px;cursor:pointer;border-top:4px solid;box-shadow:0 2px 8px #0000000d;font-size:13px;color:#64748b}
+.card b{display:block;font-size:30px;margin-top:4px;color:#1f2a44}
+.box{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px #0000000d}
+.box h3{margin:0 0 10px;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{background:#f1f5fb;color:#475569;text-align:left;position:sticky;top:0}
+th,td{padding:7px 10px;border-bottom:1px solid #e8edf5;white-space:nowrap}
+.bar{height:8px;background:#2563eb;border-radius:5px}
+.scroll{overflow:auto;max-height:68vh}
+.tools{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+input{padding:9px 12px;border:1px solid #c5d0e0;border-radius:8px;min-width:240px}
+#modal{display:none;position:fixed;inset:0;background:#0008;align-items:center;justify-content:center;z-index:9}
+#modal .box{text-align:center;padding:26px 34px}
+#modal button{margin:6px}
+@media(max-width:800px){.app{display:block}aside{width:auto;height:auto;position:static;padding:12px}.brand small,.label{display:none}.brand{margin-bottom:10px}#pages{display:flex;gap:4px;overflow-x:auto;margin-top:8px}#pages button{width:auto;flex:none;gap:8px;margin:0;padding:9px 12px}main,header{padding-left:14px;padding-right:14px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand">DQI Dashboard<small>Dinas TB</small></div>
+  <div class="label">PLANT</div>
+  <div id="plants"></div>
+  <div class="label">MENU</div>
+  <nav id="pages"></nav>
+</aside>
+<div class="content">
+<header>
+  <div><h1 id="title">Memuat data...</h1><div id="sub"></div></div>
+  <div>
+    <button onclick="load()">Muat ulang data</button>
+    <button class="excel" id="btnExport" onclick="showModal(true)" disabled>Export Excel</button>
+  </div>
+</header>
+<main id="main"></main>
+</div>
+</div>
+<div id="modal">
+  <div class="box">
+    <h3>Export Excel untuk plant mana?</h3>
+    <button class="on" onclick="exportExcel('GAH1')">GAH1</button>
+    <button class="on" onclick="exportExcel('GAH3')">GAH3</button>
+    <br><button onclick="showModal(false)">Batal</button>
+  </div>
+</div>
+<script>
+var DATA = null, plant = 'GAH1', page = 'Dashboard', query = '', pageNo = 0, SIZE = 100;
+var COLORS = ['#1d4ed8', '#0891b2', '#0f766e', '#c2410c', '#6d28d9', '#be123c'];
+var NUMERIC = /^(Item|Unrestr|Total|Qty|Amount|Hari)/;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function showModal(v) { $('modal').style.display = v ? 'flex' : 'none'; }
+function rowsOf(r, p) { return r.rows.filter(function (x) { return x[r.plantCol] === p; }); }
+
+var API_URL = 'https://script.google.com/macros/s/AKfycbzUFq_Ceu2lDUU0lUG3CKqPVfczWKLDhw75zHcgoWvBE8XIFSWJfMTrjolSvuzGYejrOA/exec';
+
+function load() {
+  $('title').textContent = 'Memuat data...';
+  $('btnExport').disabled = true;
+  fetch(API_URL, { method: 'POST', body: '{}' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { DATA = d; $('btnExport').disabled = false; render(); })
+    .catch(function () { $('title').textContent = 'Gagal memuat data'; $('main').textContent = 'Server tidak bisa dihubungi. Periksa koneksi lalu tekan Muat ulang data.'; });
+}
+
+function groupCount(r, rows, g) {
+  var col = r.header.lastIndexOf(g[0]), count = {};
+  rows.forEach(function (x) {
+    var k = col < 0 ? '' : x[col];
+    if (/Tahun/.test(g[1])) k = k.slice(0, 4);
+    k = k || '(kosong)';
+    count[k] = (count[k] || 0) + 1;
+  });
+  return Object.keys(count).map(function (k) { return [k, count[k]]; })
+    .sort(function (a, b) { return b[1] - a[1]; });
+}
+
+function render() {
+  $('title').textContent = (page === 'Dashboard' ? 'Ringkasan' : page) + ' ' + plant;
+  $('sub').textContent = DATA.title.replace(/^.*?(Data Ditarik)/i, '$1');
+  $('plants').innerHTML = ['GAH1', 'GAH3'].map(function (p) {
+    return '<button class="' + (p === plant ? 'on' : '') + '" data-plant="' + p + '">' + p + '</button>';
+  }).join('');
+  var items = [['Dashboard', '']].concat(DATA.reports.map(function (r) {
+    return [r.name, rowsOf(r, plant).length.toLocaleString('id-ID')];
+  }));
+  $('pages').innerHTML = items.map(function (n) {
+    return '<button class="' + (n[0] === page ? 'on' : '') + '" data-page="' + n[0] + '">' + n[0] +
+      (n[1] === '' ? '' : '<span>' + n[1] + '</span>') + '</button>';
+  }).join('');
+  if (page === 'Dashboard') renderDashboard(); else renderData();
+}
+
+function renderDashboard() {
+  var cards = '', boxes = '';
+  DATA.reports.forEach(function (r, i) {
+    var rows = rowsOf(r, plant);
+    cards += '<div class="card" data-page="' + r.name + '" style="border-color:' + COLORS[i % 6] + '">' +
+      r.name + '<b>' + rows.length.toLocaleString('id-ID') + '</b></div>';
+    r.groups.forEach(function (g) {
+      var list = groupCount(r, rows, g);
+      if (!list.length) return;
+      boxes += '<div class="box"><h3>' + r.name + ' per ' + g[1] + '</h3><div class="scroll" style="max-height:300px"><table>' +
+        '<tr><th>' + g[1] + '</th><th>Jumlah</th><th>%</th><th>Grafik</th></tr>' +
+        list.map(function (e) {
+          var pct = e[1] / rows.length * 100;
+          return '<tr><td>' + esc(e[0]) + '</td><td>' + e[1] + '</td><td>' + pct.toFixed(1) + '%</td>' +
+            '<td style="width:35%"><div class="bar" style="width:' + pct + '%"></div></td></tr>';
+        }).join('') + '</table></div></div>';
+    });
+  });
+  $('main').innerHTML = '<div class="cards">' + cards + '</div><div class="grid">' + boxes + '</div>';
+}
+
+function renderData() {
+  $('main').innerHTML = '<div class="box"><div class="tools">' +
+    '<input id="search" placeholder="Cari di ' + page + '..." value="' + esc(query) + '">' +
+    '<button id="prev">Sebelumnya</button><button id="next">Berikutnya</button><span id="info"></span></div>' +
+    '<div class="scroll" id="tbl"></div></div>';
+  $('search').oninput = function () { query = this.value; pageNo = 0; drawTable(); };
+  $('prev').onclick = function () { pageNo--; drawTable(); };
+  $('next').onclick = function () { pageNo++; drawTable(); };
+  drawTable();
+}
+
+function drawTable() {
+  var r = DATA.reports.filter(function (x) { return x.name === page; })[0];
+  var q = query.toLowerCase();
+  var rows = rowsOf(r, plant).filter(function (x) { return !q || x.join(' ').toLowerCase().indexOf(q) >= 0; });
+  var last = Math.max(0, Math.ceil(rows.length / SIZE) - 1);
+  pageNo = Math.min(Math.max(pageNo, 0), last);
+  $('tbl').innerHTML = '<table><tr>' + r.header.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr>' +
+    rows.slice(pageNo * SIZE, (pageNo + 1) * SIZE).map(function (x) {
+      return '<tr>' + x.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</table>';
+  $('info').textContent = rows.length + ' baris ' + plant + ', halaman ' + (pageNo + 1) + ' dari ' + (last + 1);
+  $('prev').disabled = pageNo === 0;
+  $('next').disabled = pageNo === last;
+}
+
+var NAVY = 'FF0B2545', HEAD = 'FF1D4E89', SOFT = 'FFDCE8F7', ZEBRA = 'FFF6F9FD', LINE = 'FFC9D5E8';
+
+function paint(cell, opt) {
+  cell.font = { name: 'Calibri', size: opt.size || 11, bold: !!opt.bold, italic: !!opt.italic, color: { argb: opt.color || 'FF1F2A44' } };
+  if (opt.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: opt.fill } };
+  cell.alignment = { vertical: 'middle', horizontal: opt.align || 'left', indent: opt.indent || 0 };
+  if (opt.border) {
+    var line = { style: 'thin', color: { argb: LINE } };
+    cell.border = { top: line, left: line, bottom: line, right: line };
+  }
+}
+
+/* Satu tabel ringkasan 3 kolom (label, jumlah, persen) mulai baris top, kolom col. */
+function block(ws, top, col, title, label, list) {
+  var total = list.reduce(function (s, e) { return s + e[1]; }, 0);
+  ws.mergeCells(top, col, top, col + 2);
+  ws.getCell(top, col).value = title;
+  paint(ws.getCell(top, col), { bold: true, size: 12, color: 'FFFFFFFF', fill: NAVY, indent: 1 });
+  [label, 'Jumlah', '%'].forEach(function (v, i) {
+    var c = ws.getCell(top + 1, col + i);
+    c.value = v;
+    paint(c, { bold: true, color: 'FFFFFFFF', fill: HEAD, border: true, align: i ? 'right' : 'left' });
+  });
+  list.concat([['Grand Total', total]]).forEach(function (e, n) {
+    var last = n === list.length;
+    [e[0], e[1], total ? e[1] / total : 0].forEach(function (v, i) {
+      var c = ws.getCell(top + 2 + n, col + i);
+      c.value = v;
+      paint(c, { bold: last, border: true, align: i ? 'right' : 'left', fill: last ? SOFT : (n % 2 ? ZEBRA : 'FFFFFFFF') });
+      if (i === 1) c.numFmt = '#,##0';
+      if (i === 2) c.numFmt = '0.0%';
+    });
+  });
+  return top + list.length + 4;
+}
+
+function summarySheet(wb, p) {
+  var ws = wb.addWorksheet('Summary', { views: [{ showGridLines: false }],
+    pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  [2, 26, 12, 10, 3, 26, 12, 10, 3, 26, 12, 10].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+  [[1, 'Summary DQI TB ' + p, { bold: true, size: 18, color: 'FFFFFFFF', fill: NAVY, indent: 1 }, 34],
+   [2, DATA.title.replace(/^.*?(Data Ditarik)/i, '$1'), { italic: true, color: 'FFFFFFFF', fill: HEAD, indent: 1 }, 20]]
+    .forEach(function (h) {
+      ws.mergeCells(h[0], 2, h[0], 12);
+      ws.getCell(h[0], 2).value = h[1];
+      paint(ws.getCell(h[0], 2), h[2]);
+      ws.getRow(h[0]).height = h[3];
+    });
+  var overview = DATA.reports.map(function (r) { return [r.name, rowsOf(r, p).length]; });
+  var next = [block(ws, 4, 2, 'Ringkasan Semua Laporan', 'Laporan', overview), 4, 4];
+  DATA.reports.forEach(function (r) {
+    var rows = rowsOf(r, p);
+    r.groups.forEach(function (g) {
+      var list = groupCount(r, rows, g);
+      if (!list.length) return;
+      if (list.length > 12) {
+        var rest = list.slice(11).reduce(function (s, e) { return s + e[1]; }, 0);
+        list = list.slice(0, 11).concat([['Lainnya', rest]]);
+      }
+      var k = next.indexOf(Math.min.apply(null, next));
+      next[k] = block(ws, next[k], 2 + k * 4, r.name + ' per ' + g[1], g[1], list);
+    });
+  });
+}
+
+function dataSheet(wb, r, p) {
+  var ws = wb.addWorksheet(r.name, { views: [{ state: 'frozen', ySplit: 1 }] });
+  var width = r.header.map(function (h) { return h.length + 4; });
+  ws.addRow(r.header);
+  rowsOf(r, p).forEach(function (x) {
+    ws.addRow(x.map(function (c, i) {
+      width[i] = Math.max(width[i], c.length + 2);
+      var n = c.replace(/,/g, '');
+      return NUMERIC.test(r.header[i]) && /^-?\d+(\.\d+)?$/.test(n) ? Number(n) : c;
+    }));
+  });
+  ws.eachRow(function (row, n) {
+    for (var i = 1; i <= r.header.length; i++) {
+      paint(row.getCell(i), n === 1 ? { bold: true, color: 'FFFFFFFF', fill: HEAD, border: true }
+        : { border: true, fill: n % 2 ? ZEBRA : null });
+    }
+  });
+  ws.getRow(1).height = 22;
+  width.forEach(function (w, i) { ws.getColumn(i + 1).width = Math.min(w, 48); });
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: r.header.length } };
+}
+
+function buildWorkbook(p) {
+  var wb = new ExcelJS.Workbook();
+  summarySheet(wb, p);
+  DATA.reports.forEach(function (r) { dataSheet(wb, r, p); });
+  return wb;
+}
+
+function exportExcel(p) {
+  showModal(false);
+  if (typeof ExcelJS === 'undefined') { alert('Pustaka Excel gagal dimuat. Periksa koneksi lalu muat ulang halaman.'); return; }
+  var stamp = new Date().toLocaleDateString('sv-SE');
+  buildWorkbook(p).xlsx.writeBuffer().then(function (buf) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = 'DQI TB ' + p + ' ' + stamp + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }).catch(function (e) { alert('Gagal membuat Excel: ' + e.message); });
+}
+
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-plant],[data-page]');
+  if (!el || !DATA) return;
+  if (el.dataset.plant) plant = el.dataset.plant; else { page = el.dataset.page; query = ''; }
+  pageNo = 0;
+  render();
+});
+
+load();
+</script>
+</body>
+</html>
