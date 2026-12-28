@@ -14,11 +14,7 @@ aside{width:250px;flex:none;background:#0b2545;color:#fff;padding:20px 14px;posi
 .brand{font-size:18px;font-weight:700;padding:0 8px}
 .brand small{display:block;font-size:12px;font-weight:400;color:#9fb3d1;margin-top:2px}
 .label{font-size:11px;letter-spacing:1px;color:#7f97bb;margin:22px 8px 8px}
-#plants{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;background:#ffffff14;border-radius:10px;padding:4px}
-#plants button{grid-column:span 2;background:none;color:#c8d5ea;padding:9px 2px;font-size:13px}
-#plants button:first-child{grid-column:1/-1}
-#plants button:nth-child(2),#plants button:nth-child(3){grid-column:span 3}
-#plants button.on{background:#fff;color:#0b2545}
+#plants{width:100%;padding:11px 12px;border:0;border-radius:9px;background:#fff;color:#0b2545;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 #pages button{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;color:#c8d5ea;text-align:left;margin-bottom:4px;padding:11px 12px;font-weight:500}
 #pages button:hover{background:#ffffff12}
 #pages button.on{background:#2563eb;color:#fff;font-weight:600}
@@ -53,7 +49,7 @@ input{padding:9px 12px;border:1px solid #c5d0e0;border-radius:8px;min-width:240p
 #modal{display:none;position:fixed;inset:0;background:#0008;align-items:center;justify-content:center;z-index:9}
 #modal .box{text-align:center;padding:26px 34px}
 #modal button{margin:6px}
-@media(max-width:800px){.app{display:block}aside{width:auto;height:auto;position:static;padding:12px}.brand small,.label{display:none}.brand{margin-bottom:10px}#pages{display:flex;gap:4px;overflow-x:auto;margin-top:8px}#pages button{width:auto;flex:none;gap:8px;margin:0;padding:9px 12px}main,header{padding-left:14px;padding-right:14px}.grid{grid-template-columns:1fr}#plants button,#plants button:first-child,#plants button:nth-child(2),#plants button:nth-child(3){grid-column:span 1;font-size:12px}.pivot{padding:12px 8px}.pivot th,.pivot td{padding:6px 3px;font-size:11px}.pivot td:first-child{white-space:normal}}
+@media(max-width:800px){.app{display:block}aside{width:auto;height:auto;position:static;padding:12px}.brand small,.label{display:none}.brand{margin-bottom:10px}#pages{display:flex;gap:4px;overflow-x:auto;margin-top:8px}#pages button{width:auto;flex:none;gap:8px;margin:0;padding:9px 12px}main,header{padding-left:14px;padding-right:14px}.grid{grid-template-columns:1fr}.pivot{padding:12px 8px}.pivot th,.pivot td{padding:6px 3px;font-size:11px}.pivot td:first-child{white-space:normal}}
 </style>
 </head>
 <body>
@@ -61,7 +57,7 @@ input{padding:9px 12px;border:1px solid #c5d0e0;border-radius:8px;min-width:240p
 <aside>
   <div class="brand">DQI Dashboard<small>Dinas TB</small></div>
   <div class="label">PLANT</div>
-  <div id="plants"></div>
+  <select id="plants" aria-label="Pilih plant"></select>
   <div class="label">MENU</div>
   <nav id="pages"></nav>
 </aside>
@@ -139,7 +135,7 @@ function render() {
   $('title').textContent = (page === 'Dashboard' ? 'Ringkasan' : page) + ' ' + plantName(plant);
   $('sub').textContent = DATA.title.replace(/^.*?(Data Ditarik)/i, '$1');
   $('plants').innerHTML = CHOICES.map(function (p) {
-    return '<button class="' + (p === plant ? 'on' : '') + '" data-plant="' + p + '">' + p + '</button>';
+    return '<option value="' + p + '"' + (p === plant ? ' selected' : '') + '>' + plantName(p) + '</option>';
   }).join('');
   var items = [['Dashboard', '']].concat(DATA.reports.map(function (r) {
     return [r.name, rowsOf(r, plant).length.toLocaleString('id-ID')];
@@ -361,10 +357,11 @@ $('choices').innerHTML = CHOICES.map(function (p) {
   return '<button class="on" onclick="exportExcel(\'' + p + '\')">' + p + '</button>';
 }).join('');
 
+$('plants').addEventListener('change', function () { plant = this.value; query = ''; pageNo = 0; render(); });
 document.addEventListener('click', function (e) {
-  var el = e.target.closest('[data-plant],[data-page]');
+  var el = e.target.closest('[data-page]');
   if (!el || !DATA) return;
-  if (el.dataset.plant) plant = el.dataset.plant; else { page = el.dataset.page; query = ''; }
+  page = el.dataset.page; query = '';
   pageNo = 0;
   render();
 });
