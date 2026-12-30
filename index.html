@@ -135,7 +135,7 @@ function render() {
       '<div class="cards">' + NAMES.map(function (n) { return '<div class="card" data-page="' + n + '"><small>' + n + '</small><b>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('id-ID') : '-') + '</b></div>'; }).join('') + '</div>' +
       '<div class="box"><h3>Jatuh tempo dalam 7 hari</h3>' + (act.length ? table(['Sisa waktu', 'Jenis', 'Nomor', 'A/C', 'Deskripsi', 'Plant'], act.map(function (a) {
         return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
-      }).join('')) : 'Tidak ada.') + '</div>';
+      }).join('')) : DATA.reports['Not Overdue'] && DATA.reports['Closing 7 Days'] ? 'Tidak ada.' : 'Belum bisa dihitung: data Not Overdue / Closing 7 Days belum ditarik.') + '</div>';
     return;
   }
   var r = DATA.reports[page];
