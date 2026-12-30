@@ -10,15 +10,20 @@
 :root{--ink:#1d1d1f;--mute:#6e6e73;--bg:#f5f5f7;--blue:#0071e3;--line:#e8e8ed}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.47 -apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-nav{position:sticky;top:0;z-index:2;display:flex;gap:28px;justify-content:safe center;overflow-x:auto;padding:0 22px;background:rgba(251,251,253,.8);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(0,0,0,.08)}
+nav{position:sticky;top:0;z-index:2;display:flex;gap:8px;justify-content:safe center;overflow-x:auto;scrollbar-width:none;padding:12px 22px;background:rgba(245,245,247,.8);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+nav::-webkit-scrollbar{display:none}
 button,input{font:inherit;color:inherit;border:0;background:none}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-nav button{white-space:nowrap;padding:13px 0;font-size:13px;color:var(--mute)}
-nav button:hover,nav button.on{color:var(--ink)}
-nav button.on{font-weight:600}
-nav span{margin-left:5px;font-size:11px;color:var(--mute);font-weight:400}
-header{text-align:center;padding:64px 22px 36px}
+nav button{flex:none;white-space:nowrap;border-radius:980px;padding:9px 18px;font-size:14px;font-weight:500;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:background .2s}
+nav button:hover{background:#ececf0}
+nav button.on{background:var(--blue);color:#fff;font-weight:600}
+nav span{margin-left:8px;font-weight:600;color:var(--mute)}
+nav .hot span{color:#d70015}nav .soon span{color:#b25000}
+nav button.on span{color:#fff}
+header{text-align:center;padding:56px 22px 16px}
+.controls{text-align:center;padding:0 22px 28px}
+.controls .bar{margin-top:12px}
 h1{margin:0;font-size:clamp(34px,6vw,56px);line-height:1.07;letter-spacing:-.022em;font-weight:700}
 #sub{margin-top:12px;color:var(--mute);font-size:clamp(17px,2.4vw,21px)}
 .bar{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin-top:24px}
@@ -47,7 +52,7 @@ tr:last-child td{border-bottom:0}
 .tag{font-weight:600}.red{color:#d70015}.amb{color:#b25000}.grn{color:#248a3d}
 .warn{background:#fff8e6;color:#8a4b00;text-align:center;padding:16px 22px}
 @media(max-width:600px){
-header{padding:32px 16px 24px}main{padding:0 12px 48px}nav{gap:20px;padding:0 16px}
+header{padding:28px 16px 8px}.controls{padding:0 16px 20px}main{padding:0 12px 48px}nav{gap:6px;padding:10px 12px}nav button{padding:8px 14px;font-size:13px}
 .cards{grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px}
 .card{padding:16px;border-radius:18px}.card small{font-size:13px}.card b{font-size:34px;margin-top:8px}
 .box{padding:16px;border-radius:18px}.box h3{font-size:21px}
@@ -65,17 +70,19 @@ header{padding:32px 16px 24px}main{padding:0 12px 48px}nav{gap:20px;padding:0 16
 </style>
 </head>
 <body>
-<nav id="nav"></nav>
 <header>
   <h1>DQI TB Department.</h1>
   <div id="sub">Loading...</div>
   <div id="state"></div>
+</header>
+<nav id="nav" aria-label="Reports"></nav>
+<div class="controls">
   <div class="bar"><span id="plants"></span></div>
   <div class="bar">
     <button class="pill" id="excel">Export Excel</button>
     <button class="pill main" id="reload">Reload</button>
   </div>
-</header>
+</div>
 <main id="main"></main>
 <script>
 var API_URL = 'https://script.google.com/macros/s/AKfycbykGH8kB3P4pe9o0SsnsoWJ4inZeLekdflwJ9YKV-F3DaTTWfV9CmqgzoUYLit-8z3E/exec';
@@ -83,6 +90,7 @@ var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var NAMES = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue', 'Closing Revision', 'Closing 7 Days', 'Robbing'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
 var DATA = { reports: {} }, plant = 'All', page = 'Dashboard', query = '', due = 'order';
+var TONE = { 'Open Order': 'hot', 'Not Overdue': 'soon', 'Closing 7 Days': 'soon' };
 var LABELS = { 'Open Order': 'Overdue', 'Not Overdue': 'Overdue in 7 Days', 'Closing 7 Days': 'Closing Revision 7 Days' };
 var TOP = ['Not Overdue', 'Closing 7 Days'];
 function label(n) { return LABELS[n] || n; }
@@ -172,9 +180,12 @@ function render() {
   var act = actions();
   $('plants').innerHTML = ['All'].concat(PLANTS).map(function (p) { return '<button data-plant="' + p + '" class="' + (p === plant ? 'on' : '') + '">' + p + '</button>'; }).join('');
   $('nav').innerHTML = ['Dashboard'].concat(NAMES).map(function (n) {
-    var count = n === 'Dashboard' ? act.order.length + act.rev.length : DATA.reports[n] ? rows(n, plant).length : '-';
-    return '<button data-page="' + n + '" class="' + (n === page ? 'on' : '') + '">' + label(n) + '<span>' + count + '</span></button>';
+    var count = n === 'Dashboard' ? '' : '<span>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('en-US') : '-') + '</span>';
+    return '<button data-page="' + n + '" class="' + (TONE[n] || '') + (n === page ? ' on' : '') + '">' + label(n) + count + '</button>';
   }).join('');
+  // di layar sempit, tombol aktif digeser ke tengah
+  var nav = $('nav'), on = nav.querySelector('.on');
+  if (on) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
   var at = /Data Ditarik (.*)$/.exec(DATA.title || '');
   var od = DATA.reports['Not Overdue'], odAt = od && od.rows[0] ? val(od, od.rows[0], 'Date Record') : '';
   $('sub').textContent = (at ? 'Data pulled ' + english(at[1]) : 'No data yet') + (odAt ? ' · Not Overdue YTD per ' + odAt : '');
