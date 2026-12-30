@@ -82,7 +82,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbykGH8kB3P4pe9o0SsnsoWJ4i
 var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var NAMES = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue', 'Closing Revision', 'Closing 7 Days', 'Robbing'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
-var DATA = { reports: {} }, plant = 'All', page = 'Action Needed', query = '', due = 'order';
+var DATA = { reports: {} }, plant = 'All', page = 'Dashboard', query = '', due = 'order';
 var LABELS = { 'Open Order': 'Overdue', 'Not Overdue': 'Overdue in 7 Days', 'Closing 7 Days': 'Closing Revision 7 Days' };
 var TOP = ['Not Overdue', 'Closing 7 Days'];
 function label(n) { return LABELS[n] || n; }
@@ -171,14 +171,14 @@ function table(header, body) {
 function render() {
   var act = actions();
   $('plants').innerHTML = ['All'].concat(PLANTS).map(function (p) { return '<button data-plant="' + p + '" class="' + (p === plant ? 'on' : '') + '">' + p + '</button>'; }).join('');
-  $('nav').innerHTML = ['Action Needed'].concat(NAMES).map(function (n) {
-    var count = n === 'Action Needed' ? act.order.length + act.rev.length : DATA.reports[n] ? rows(n, plant).length : '-';
+  $('nav').innerHTML = ['Dashboard'].concat(NAMES).map(function (n) {
+    var count = n === 'Dashboard' ? act.order.length + act.rev.length : DATA.reports[n] ? rows(n, plant).length : '-';
     return '<button data-page="' + n + '" class="' + (n === page ? 'on' : '') + '">' + label(n) + '<span>' + count + '</span></button>';
   }).join('');
   var at = /Data Ditarik (.*)$/.exec(DATA.title || '');
   var od = DATA.reports['Not Overdue'], odAt = od && od.rows[0] ? val(od, od.rows[0], 'Date Record') : '';
   $('sub').textContent = (at ? 'Data pulled ' + english(at[1]) : 'No data yet') + (odAt ? ' · Not Overdue YTD per ' + odAt : '');
-  if (page === 'Action Needed') {
+  if (page === 'Dashboard') {
     var warn = /^Gagal/.test(DATA.note || '') ? DATA.note : '';
     $('main').innerHTML = (warn ? '<div class="box warn">' + esc(warn) + '</div>' : '') +
       '<div class="cards two">' + TOP.map(card).join('') + '</div>' +
