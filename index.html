@@ -30,8 +30,8 @@ h1{margin:0;font-size:clamp(34px,6vw,56px);line-height:1.07;letter-spacing:-.022
 .pill.main{background:var(--blue);color:#fff}
 .pill.main:hover{background:#0077ed;text-decoration:none}
 main{max-width:1120px;margin:0 auto;padding:0 22px 80px}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
-@media(max-width:800px){.cards{grid-template-columns:repeat(2,1fr)}header{padding-top:40px}}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+.cards.two{grid-template-columns:repeat(2,1fr)}
 .card{background:#fff;border-radius:22px;padding:24px;cursor:pointer;transition:transform .3s,box-shadow .3s}
 .card:hover{transform:scale(1.02);box-shadow:0 8px 30px rgba(0,0,0,.08)}
 .card small{font-size:15px;font-weight:600}
@@ -46,6 +46,17 @@ tr:last-child td{border-bottom:0}
 #q{width:100%;max-width:360px;background:var(--bg);border-radius:12px;padding:10px 16px}
 .tag{font-weight:600}.red{color:#d70015}.amb{color:#b25000}.grn{color:#248a3d}
 .warn{background:#fff8e6;color:#8a4b00;text-align:center;padding:16px 22px}
+@media(max-width:600px){
+header{padding:32px 16px 24px}main{padding:0 12px 48px}nav{gap:20px;padding:0 16px}
+.cards{grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px}
+.card{padding:16px;border-radius:18px}.card small{font-size:13px}.card b{font-size:34px;margin-top:8px}
+.box{padding:16px;border-radius:18px}.box h3{font-size:21px}
+#q{max-width:none;font-size:16px}
+.due table,.due tbody,.due tr,.due td{display:block}.due tr:first-child{display:none}
+.due tr{padding:10px 0;border-bottom:1px solid var(--line)}
+.due td{border:0;padding:2px 0;white-space:normal}
+.due td[data-label]::before{content:attr(data-label) ': ';color:var(--mute)}
+}
 </style>
 </head>
 <body>
@@ -66,6 +77,9 @@ var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var NAMES = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue', 'Closing Revision', 'Closing 7 Days', 'Robbing'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
 var DATA = { reports: {} }, plant = 'Semua', page = 'Perlu Tindakan', query = '';
+var LABELS = { 'Not Overdue': 'Will be Overdue', 'Closing 7 Days': 'Closing in 7 Days' };
+function label(n) { return LABELS[n] || n; }
+function card(n) { return '<div class="card" data-page="' + n + '"><small>' + label(n) + '</small><b>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('id-ID') : '-') + '</b></div>'; }
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function col(r, name) { return r.header.indexOf(name); }
@@ -125,17 +139,18 @@ function render() {
   $('plants').innerHTML = ['Semua'].concat(PLANTS).map(function (p) { return '<button data-plant="' + p + '" class="' + (p === plant ? 'on' : '') + '">' + p + '</button>'; }).join('');
   $('nav').innerHTML = ['Perlu Tindakan'].concat(NAMES).map(function (n) {
     var count = n === 'Perlu Tindakan' ? act.length : DATA.reports[n] ? rows(n, plant).length : '-';
-    return '<button data-page="' + n + '" class="' + (n === page ? 'on' : '') + '">' + n + '<span>' + count + '</span></button>';
+    return '<button data-page="' + n + '" class="' + (n === page ? 'on' : '') + '">' + label(n) + '<span>' + count + '</span></button>';
   }).join('');
   var at = /Data Ditarik (.*)$/.exec(DATA.title || '');
   $('sub').textContent = at ? 'Data ditarik ' + at[1] : 'Belum ada data';
   if (page === 'Perlu Tindakan') {
     var warn = /^Gagal/.test(DATA.note || '') ? DATA.note : '';
     $('main').innerHTML = (warn ? '<div class="box warn">' + esc(warn) + '</div>' : '') +
-      '<div class="cards">' + NAMES.map(function (n) { return '<div class="card" data-page="' + n + '"><small>' + n + '</small><b>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('id-ID') : '-') + '</b></div>'; }).join('') + '</div>' +
-      '<div class="box"><h3>Jatuh tempo dalam 7 hari</h3>' + (act.length ? table(['Sisa waktu', 'Jenis', 'Nomor', 'A/C', 'Deskripsi', 'Plant'], act.map(function (a) {
-        return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
-      }).join('')) : DATA.reports['Not Overdue'] && DATA.reports['Closing 7 Days'] ? 'Tidak ada.' : 'Belum bisa dihitung: data Not Overdue / Closing 7 Days belum ditarik.') + '</div>';
+      '<div class="cards two">' + ['Not Overdue', 'Closing 7 Days'].map(card).join('') + '</div>' +
+      '<div class="cards">' + NAMES.filter(function (n) { return !LABELS[n]; }).map(card).join('') + '</div>' +
+      '<div class="box due"><h3>Jatuh tempo dalam 7 hari</h3>' + (act.length ? table(['Sisa waktu', 'Jenis', 'Nomor', 'A/C', 'Deskripsi', 'Plant'], act.map(function (a) {
+        return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c, i) { return '<td data-label="' + ['Jenis', 'Nomor', 'A/C', 'Deskripsi', 'Plant'][i] + '">' + esc(c) + '</td>'; }).join('') + '</tr>';
+      }).join('')) : DATA.reports['Not Overdue'] && DATA.reports['Closing 7 Days'] ? 'Tidak ada.' : 'Belum bisa dihitung: data Will be Overdue / Closing in 7 Days belum ditarik.') + '</div>';
     return;
   }
   var r = DATA.reports[page];
