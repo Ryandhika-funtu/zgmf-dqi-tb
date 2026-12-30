@@ -83,7 +83,8 @@ var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var NAMES = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue', 'Closing Revision', 'Closing 7 Days', 'Robbing'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
 var DATA = { reports: {} }, plant = 'Semua', page = 'Perlu Tindakan', query = '', due = 'order';
-var LABELS = { 'Not Overdue': 'Will be Overdue YTD', 'Closing 7 Days': 'Closing in 7 Days' };
+var LABELS = { 'Open Order': 'Overdue', 'Not Overdue': 'Akan Overdue 7 Hari', 'Closing 7 Days': 'Closing Revision 7 Hari' };
+var TOP = ['Not Overdue', 'Closing 7 Days'];
 function label(n) { return LABELS[n] || n; }
 function card(n) { return '<div class="card" data-page="' + n + '"><small>' + label(n) + '</small><b>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('id-ID') : '-') + '</b></div>'; }
 function $(id) { return document.getElementById(id); }
@@ -107,6 +108,11 @@ function rows(name, p) {
     var hit = cols.some(function (c) { var v = val(r, x, c); return p === 'Semua' ? PLANTS.indexOf(v) >= 0 : v === p; });
     if (hit && name === 'Closing Revision')
       hit = val(r, x, 'Status').toLowerCase() !== 'closed' || val(r, x, 'Order Status').toUpperCase() !== 'OK';
+    // dari Not Overdue YTD, hanya order yang akan overdue dalam 7 hari
+    if (hit && name === 'Not Overdue') {
+      var end = when(val(r, x, 'End date') || val(r, x, 'Basic End Date'));
+      hit = !!end && daysLeft(end) <= 7;
+    }
     return hit;
   });
 }
@@ -144,7 +150,7 @@ function left(end) {
 }
 
 function dueBox(act) {
-  var tabs = [['order', 'Order Not Overdue YTD', 'Not Overdue', 'Jumlah order'], ['rev', 'Closing Revision', 'Closing 7 Days', 'Revisi']];
+  var tabs = [['order', 'Order akan Overdue', 'Not Overdue', 'Jumlah order'], ['rev', 'Closing Revision', 'Closing 7 Days', 'Revisi']];
   var t = tabs[due === 'order' ? 0 : 1], list = act[due];
   var head = ['Sisa hari', t[3], 'A/C', 'Deskripsi', 'Plant'];
   var body = list.map(function (a) {
@@ -168,12 +174,12 @@ function render() {
   }).join('');
   var at = /Data Ditarik (.*)$/.exec(DATA.title || '');
   var od = DATA.reports['Not Overdue'], odAt = od && od.rows[0] ? val(od, od.rows[0], 'Date Record') : '';
-  $('sub').textContent = (at ? 'Data ditarik ' + at[1] : 'Belum ada data') + (odAt ? ' · Will be Overdue YTD per ' + odAt : '');
+  $('sub').textContent = (at ? 'Data ditarik ' + at[1] : 'Belum ada data') + (odAt ? ' · Not Overdue YTD per ' + odAt : '');
   if (page === 'Perlu Tindakan') {
     var warn = /^Gagal/.test(DATA.note || '') ? DATA.note : '';
     $('main').innerHTML = (warn ? '<div class="box warn">' + esc(warn) + '</div>' : '') +
-      '<div class="cards two">' + ['Not Overdue', 'Closing 7 Days'].map(card).join('') + '</div>' +
-      '<div class="cards">' + NAMES.filter(function (n) { return !LABELS[n]; }).map(card).join('') + '</div>' +
+      '<div class="cards two">' + TOP.map(card).join('') + '</div>' +
+      '<div class="cards">' + NAMES.filter(function (n) { return TOP.indexOf(n) < 0; }).map(card).join('') + '</div>' +
       dueBox(act);
     return;
   }
@@ -213,11 +219,11 @@ $('excel').onclick = function () {
   if (typeof ExcelJS === 'undefined') { alert('Pustaka Excel gagal dimuat.'); return; }
   var wb = new ExcelJS.Workbook(), sum = wb.addWorksheet('Summary');
   sum.addRow(['Laporan'].concat(PLANTS, 'Total'));
-  NAMES.forEach(function (n) { if (DATA.reports[n]) sum.addRow([n].concat(PLANTS.map(function (p) { return rows(n, p).length; }), rows(n, 'Semua').length)); });
+  NAMES.forEach(function (n) { if (DATA.reports[n]) sum.addRow([label(n)].concat(PLANTS.map(function (p) { return rows(n, p).length; }), rows(n, 'Semua').length)); });
   NAMES.forEach(function (n) {
     var r = DATA.reports[n];
     if (!r) return;
-    var ws = wb.addWorksheet(n, { views: [{ state: 'frozen', ySplit: 1 }] });
+    var ws = wb.addWorksheet(label(n), { views: [{ state: 'frozen', ySplit: 1 }] });
     ws.addRow(r.header);
     rows(n, plant).forEach(function (x) { ws.addRow(x); });
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: r.header.length } };
