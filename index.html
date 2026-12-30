@@ -77,7 +77,7 @@ var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var NAMES = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue', 'Closing Revision', 'Closing 7 Days', 'Robbing'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
 var DATA = { reports: {} }, plant = 'Semua', page = 'Perlu Tindakan', query = '';
-var LABELS = { 'Not Overdue': 'Will be Overdue', 'Closing 7 Days': 'Closing in 7 Days' };
+var LABELS = { 'Not Overdue': 'Will be Overdue (YTD)', 'Closing 7 Days': 'Closing in 7 Days' };
 function label(n) { return LABELS[n] || n; }
 function card(n) { return '<div class="card" data-page="' + n + '"><small>' + label(n) + '</small><b>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('id-ID') : '-') + '</b></div>'; }
 function $(id) { return document.getElementById(id); }
@@ -115,11 +115,15 @@ function actions() {
       list.push([end, 'Revisi', val(rev, x, 'Revision'), val(rev, x, 'Func.Loc'), val(rev, x, 'Revision Description'), val(rev, x, 'Plant')]);
   });
   var od = DATA.reports['Not Overdue'];
+  var groups = {};
   rows('Not Overdue', plant).forEach(function (x) {
     var end = when(val(od, x, 'End date') || val(od, x, 'Basic End Date'));
-    if (end && end <= limit)
-      list.push([end, 'Order', val(od, x, 'Order Num.'), val(od, x, 'Func.Location'), val(od, x, 'Description'), val(od, x, 'PlntWkCnt')]);
+    if (!end || end > limit) return;
+    var ac = val(od, x, 'Func.Location').split('.')[0], key = [+end, ac, val(od, x, 'Revision'), val(od, x, 'PlntWkCnt')].join('|');
+    if (!groups[key]) groups[key] = { row: [end, 'Order', 0, ac, val(od, x, 'Revision Description'), val(od, x, 'PlntWkCnt')] };
+    groups[key].row[2]++;
   });
+  Object.keys(groups).forEach(function (k) { var row = groups[k].row; row[2] += ' order'; list.push(row); });
   return list.sort(function (a, b) { return a[0] - b[0]; });
 }
 
@@ -142,14 +146,15 @@ function render() {
     return '<button data-page="' + n + '" class="' + (n === page ? 'on' : '') + '">' + label(n) + '<span>' + count + '</span></button>';
   }).join('');
   var at = /Data Ditarik (.*)$/.exec(DATA.title || '');
-  $('sub').textContent = at ? 'Data ditarik ' + at[1] : 'Belum ada data';
+  var od = DATA.reports['Not Overdue'], odAt = od && od.rows[0] ? val(od, od.rows[0], 'Date Record') : '';
+  $('sub').textContent = (at ? 'Data ditarik ' + at[1] : 'Belum ada data') + (odAt ? ' · Will be Overdue per ' + odAt : '');
   if (page === 'Perlu Tindakan') {
     var warn = /^Gagal/.test(DATA.note || '') ? DATA.note : '';
     $('main').innerHTML = (warn ? '<div class="box warn">' + esc(warn) + '</div>' : '') +
       '<div class="cards two">' + ['Not Overdue', 'Closing 7 Days'].map(card).join('') + '</div>' +
       '<div class="cards">' + NAMES.filter(function (n) { return !LABELS[n]; }).map(card).join('') + '</div>' +
-      '<div class="box due"><h3>Jatuh tempo dalam 7 hari</h3>' + (act.length ? table(['Sisa waktu', 'Jenis', 'Nomor', 'A/C', 'Deskripsi', 'Plant'], act.map(function (a) {
-        return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c, i) { return '<td data-label="' + ['Jenis', 'Nomor', 'A/C', 'Deskripsi', 'Plant'][i] + '">' + esc(c) + '</td>'; }).join('') + '</tr>';
+      '<div class="box due"><h3>Jatuh tempo dalam 7 hari</h3>' + (DATA.reports['Closing 7 Days'] ? '' : '<p>Belum termasuk revisi: Closing in 7 Days belum ditarik.</p>') + (act.length ? table(['Sisa waktu', 'Jenis', 'Nomor / jumlah', 'A/C', 'Deskripsi', 'Plant'], act.map(function (a) {
+        return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c, i) { return '<td data-label="' + ['Jenis', 'Jumlah', 'A/C', 'Deskripsi', 'Plant'][i] + '">' + esc(c) + '</td>'; }).join('') + '</tr>';
       }).join('')) : DATA.reports['Not Overdue'] && DATA.reports['Closing 7 Days'] ? 'Tidak ada.' : 'Belum bisa dihitung: data Will be Overdue / Closing in 7 Days belum ditarik.') + '</div>';
     return;
   }
