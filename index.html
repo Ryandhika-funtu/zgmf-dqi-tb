@@ -57,6 +57,11 @@ header{padding:32px 16px 24px}main{padding:0 12px 48px}nav{gap:20px;padding:0 16
 .due td{border:0;padding:2px 0;white-space:normal}
 .due td[data-label]::before{content:attr(data-label) ': ';color:var(--mute)}
 }
+#state{color:var(--mute);font-size:13px;min-height:19px;margin-top:4px}
+.switch{display:inline-flex;flex-wrap:wrap;gap:2px;background:#e8e8ed;border-radius:980px;padding:3px;margin-bottom:14px}
+.switch button{border-radius:980px;padding:7px 18px;font-size:14px}
+.switch button.on{background:#fff;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+@media(max-width:600px){.switch{display:flex}.switch button{flex:1;padding:7px 6px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -64,6 +69,7 @@ header{padding:32px 16px 24px}main{padding:0 12px 48px}nav{gap:20px;padding:0 16
 <header>
   <h1>DQI Dinas TB.</h1>
   <div id="sub">Memuat...</div>
+  <div id="state"></div>
   <div class="bar"><span id="plants"></span></div>
   <div class="bar">
     <button class="pill" id="excel">Export Excel</button>
@@ -76,8 +82,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbykGH8kB3P4pe9o0SsnsoWJ4i
 var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var NAMES = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue', 'Closing Revision', 'Closing 7 Days', 'Robbing'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
-var DATA = { reports: {} }, plant = 'Semua', page = 'Perlu Tindakan', query = '';
-var LABELS = { 'Not Overdue': 'Will be Overdue (YTD)', 'Closing 7 Days': 'Closing in 7 Days' };
+var DATA = { reports: {} }, plant = 'Semua', page = 'Perlu Tindakan', query = '', due = 'order';
+var LABELS = { 'Not Overdue': 'Will be Overdue YTD', 'Closing 7 Days': 'Closing in 7 Days' };
 function label(n) { return LABELS[n] || n; }
 function card(n) { return '<div class="card" data-page="' + n + '"><small>' + label(n) + '</small><b>' + (DATA.reports[n] ? rows(n, plant).length.toLocaleString('id-ID') : '-') + '</b></div>'; }
 function $(id) { return document.getElementById(id); }
@@ -105,33 +111,48 @@ function rows(name, p) {
   });
 }
 
-/* Revisi dan order yang jatuh tempo dalam 7 hari, plus revisi yang sudah lewat tapi belum Closed. */
+/* Selisih hari kalender (WIB) dari hari ini; negatif berarti sudah lewat. */
+function dayNo(date) { return Math.floor((+date + 7 * 36e5) / 864e5); }
+function daysLeft(end) { return dayNo(end) - dayNo(new Date()); }
+
+/* Order (Not Overdue YTD) dan revisi (Closing in 7 Days) yang jatuh tempo dalam 7 hari. */
 function actions() {
-  var now = new Date(), limit = new Date(+now + 7 * 864e5), list = [];
+  var orders = [], revs = [], groups = {};
   var rev = DATA.reports['Closing 7 Days'];
   rows('Closing 7 Days', plant).forEach(function (x) {
-    var end = when(val(rev, x, 'End date'), val(rev, x, 'RevEndTm'));
-    if (end && val(rev, x, 'Status') !== 'Closed' && end <= limit)
-      list.push([end, 'Revisi', val(rev, x, 'Revision'), val(rev, x, 'Func.Loc'), val(rev, x, 'Revision Description'), val(rev, x, 'Plant')]);
+    var end = when(val(rev, x, 'End date'));
+    if (end && val(rev, x, 'Status') !== 'Closed' && daysLeft(end) <= 7)
+      revs.push([end, val(rev, x, 'Revision'), val(rev, x, 'Func.Loc'), val(rev, x, 'Revision Description'), val(rev, x, 'Plant')]);
   });
   var od = DATA.reports['Not Overdue'];
-  var groups = {};
   rows('Not Overdue', plant).forEach(function (x) {
     var end = when(val(od, x, 'End date') || val(od, x, 'Basic End Date'));
-    if (!end || end > limit) return;
+    if (!end || daysLeft(end) > 7) return;
     var ac = val(od, x, 'Func.Location').split('.')[0], key = [+end, ac, val(od, x, 'Revision'), val(od, x, 'PlntWkCnt')].join('|');
-    if (!groups[key]) groups[key] = { row: [end, 'Order', 0, ac, val(od, x, 'Revision Description'), val(od, x, 'PlntWkCnt')] };
-    groups[key].row[2]++;
+    if (!groups[key]) orders.push(groups[key] = [end, 0, ac, val(od, x, 'Revision Description'), val(od, x, 'PlntWkCnt')]);
+    groups[key][1]++;
   });
-  Object.keys(groups).forEach(function (k) { var row = groups[k].row; row[2] += ' order'; list.push(row); });
-  return list.sort(function (a, b) { return a[0] - b[0]; });
+  function byDate(a, b) { return a[0] - b[0]; }
+  return { order: orders.sort(byDate), rev: revs.sort(byDate) };
 }
 
 function left(end) {
-  var h = (end - new Date()) / 36e5;
-  if (h < 0) return '<span class="tag red">Lewat ' + (h > -24 ? Math.ceil(-h) + ' jam' : Math.ceil(-h / 24) + ' hari') + '</span>';
-  if (h < 24) return '<span class="tag red">' + Math.ceil(h) + ' jam lagi</span>';
-  return '<span class="tag ' + (h < 72 ? 'amb' : 'grn') + '">' + Math.ceil(h / 24) + ' hari lagi</span>';
+  var d = daysLeft(end);
+  if (d < 0) return '<span class="tag red">Lewat ' + -d + ' hari</span>';
+  if (d === 0) return '<span class="tag red">Hari ini</span>';
+  return '<span class="tag ' + (d < 3 ? 'amb' : 'grn') + '">' + d + ' hari lagi</span>';
+}
+
+function dueBox(act) {
+  var tabs = [['order', 'Order Not Overdue YTD', 'Not Overdue', 'Jumlah order'], ['rev', 'Closing Revision', 'Closing 7 Days', 'Revisi']];
+  var t = tabs[due === 'order' ? 0 : 1], list = act[due];
+  var head = ['Sisa hari', t[3], 'A/C', 'Deskripsi', 'Plant'];
+  var body = list.map(function (a) {
+    return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c, i) { return '<td data-label="' + head[i + 1] + '">' + esc(c) + '</td>'; }).join('') + '</tr>';
+  }).join('');
+  return '<div class="box due"><h3>Jatuh tempo dalam 7 hari</h3><div class="switch">' + tabs.map(function (x) {
+    return '<button data-due="' + x[0] + '" class="' + (x[0] === due ? 'on' : '') + '">' + x[1] + '</button>';
+  }).join('') + '</div>' + (!DATA.reports[t[2]] ? '<p>Data belum ditarik.</p>' : list.length ? table(head, body) : '<p>Tidak ada.</p>') + '</div>';
 }
 
 function table(header, body) {
@@ -142,20 +163,18 @@ function render() {
   var act = actions();
   $('plants').innerHTML = ['Semua'].concat(PLANTS).map(function (p) { return '<button data-plant="' + p + '" class="' + (p === plant ? 'on' : '') + '">' + p + '</button>'; }).join('');
   $('nav').innerHTML = ['Perlu Tindakan'].concat(NAMES).map(function (n) {
-    var count = n === 'Perlu Tindakan' ? act.length : DATA.reports[n] ? rows(n, plant).length : '-';
+    var count = n === 'Perlu Tindakan' ? act.order.length + act.rev.length : DATA.reports[n] ? rows(n, plant).length : '-';
     return '<button data-page="' + n + '" class="' + (n === page ? 'on' : '') + '">' + label(n) + '<span>' + count + '</span></button>';
   }).join('');
   var at = /Data Ditarik (.*)$/.exec(DATA.title || '');
   var od = DATA.reports['Not Overdue'], odAt = od && od.rows[0] ? val(od, od.rows[0], 'Date Record') : '';
-  $('sub').textContent = (at ? 'Data ditarik ' + at[1] : 'Belum ada data') + (odAt ? ' · Will be Overdue per ' + odAt : '');
+  $('sub').textContent = (at ? 'Data ditarik ' + at[1] : 'Belum ada data') + (odAt ? ' · Will be Overdue YTD per ' + odAt : '');
   if (page === 'Perlu Tindakan') {
     var warn = /^Gagal/.test(DATA.note || '') ? DATA.note : '';
     $('main').innerHTML = (warn ? '<div class="box warn">' + esc(warn) + '</div>' : '') +
       '<div class="cards two">' + ['Not Overdue', 'Closing 7 Days'].map(card).join('') + '</div>' +
       '<div class="cards">' + NAMES.filter(function (n) { return !LABELS[n]; }).map(card).join('') + '</div>' +
-      '<div class="box due"><h3>Jatuh tempo dalam 7 hari</h3>' + (DATA.reports['Closing 7 Days'] ? '' : '<p>Belum termasuk revisi: Closing in 7 Days belum ditarik.</p>') + (act.length ? table(['Sisa waktu', 'Jenis', 'Nomor / jumlah', 'A/C', 'Deskripsi', 'Plant'], act.map(function (a) {
-        return '<tr><td>' + left(a[0]) + '</td>' + a.slice(1).map(function (c, i) { return '<td data-label="' + ['Jenis', 'Jumlah', 'A/C', 'Deskripsi', 'Plant'][i] + '">' + esc(c) + '</td>'; }).join('') + '</tr>';
-      }).join('')) : DATA.reports['Not Overdue'] && DATA.reports['Closing 7 Days'] ? 'Tidak ada.' : 'Belum bisa dihitung: data Will be Overdue / Closing in 7 Days belum ditarik.') + '</div>';
+      dueBox(act);
     return;
   }
   var r = DATA.reports[page];
@@ -173,12 +192,20 @@ function draw() {
   }).join('')) + (list.length > 500 ? '<p>Tampil 500 dari ' + list.length + ' baris. Persempit dengan pencarian.</p>' : '');
 }
 
-function load() {
-  $('sub').textContent = 'Memuat...';
-  fetch(API_URL, { method: 'POST', body: '{}' }).then(function (r) { return r.json(); }).then(function (d) {
+function get(body) {
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (d) {
     if (d.error) throw new Error(d.error);
     DATA = d; render();
-  }).catch(function (e) { render(); $('sub').textContent = 'Gagal memuat: ' + e.message; });
+    try { localStorage.setItem('dqiData', JSON.stringify(d)); } catch (e) {}
+  });
+}
+function status(text) { $('state').textContent = text; }
+function load() {
+  status('Memperbarui data...');
+  var quick = get({});
+  quick.catch(function () {}).then(function () { return get({ fresh: true }); })
+    .then(function () { status(''); })
+    .catch(function (e) { render(); status('Gagal memperbarui: ' + e.message); });
 }
 
 $('reload').onclick = load;
@@ -207,11 +234,13 @@ $('excel').onclick = function () {
   });
 };
 document.addEventListener('click', function (e) {
-  var el = e.target.closest('[data-page],[data-plant]');
+  var el = e.target.closest('[data-page],[data-plant],[data-due]');
   if (!el) return;
-  if (el.dataset.plant) plant = el.dataset.plant; else { page = el.dataset.page; query = ''; }
+  if (el.dataset.due) due = el.dataset.due; else if (el.dataset.plant) plant = el.dataset.plant; else { page = el.dataset.page; query = ''; }
   render();
 });
+try { DATA = JSON.parse(localStorage.getItem('dqiData')) || DATA; } catch (e) {}
+if (DATA.title) render();
 load();
 </script>
 </body>
