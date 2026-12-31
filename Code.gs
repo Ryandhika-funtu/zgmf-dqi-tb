@@ -4,8 +4,8 @@
  * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  */
 var SHEET_ID = '1m4IrHkT5Ezctq5UN_LNCqQjUNktvzoaTWbkLfd0MGPY';
-var REPORTS = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Not Overdue',
-  'Closing Revision', 'Closing 7 Days', 'Robbing'];
+var REPORTS = ['WTU WTC', 'WFR', 'In Transit', 'Open Order', 'Closing Revision', 'Robbing',
+  'WTU WTC Will', 'WFR Will', 'Not Overdue', 'Closing 7 Days'];
 
 var PLANTS = ['GAH1', 'GAH3', 'WSBS'];
 var PLANT_COLS = { 'In Transit': ['Rec.Plant', 'Supp.Plant'], 'Open Order': ['PlntWkCnt'], 'Not Overdue': ['PlntWkCnt'], 'Robbing': ['Station Donor'] };
